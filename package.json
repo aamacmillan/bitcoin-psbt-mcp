@@ -1,0 +1,76 @@
+{
+  "name": "bitcoin-psbt-mcp",
+  "version": "0.1.0",
+  "description": "Read-only MCP server that decodes and explains Bitcoin PSBTs before you sign.",
+  "keywords": [
+    "bitcoin",
+    "psbt",
+    "mcp",
+    "mcp-server",
+    "model-context-protocol",
+    "taproot",
+    "bip174",
+    "self-custody",
+    "multisig",
+    "ai-agents"
+  ],
+  "private": true,
+  "license": "MIT",
+  "author": "Anna A. MacMillan",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "bin": {
+    "bitcoin-psbt-mcp": "./dist/index.js"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/aamacmillan/bitcoin-psbt-mcp.git"
+  },
+  "bugs": {
+    "url": "https://github.com/aamacmillan/bitcoin-psbt-mcp/issues"
+  },
+  "homepage": "https://github.com/aamacmillan/bitcoin-psbt-mcp#readme",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.test.json --noEmit",
+    "lint": "eslint . && prettier --check .",
+    "format": "prettier --write .",
+    "fixtures": "tsx scripts/generate-fixtures.ts",
+    "test": "npm run build && vitest run",
+    "test:coverage": "npm run build && vitest run --coverage",
+    "start": "node dist/index.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@scure/base": "2.4.0",
+    "@scure/btc-signer": "2.4.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "22.19.3",
+    "@vitest/coverage-v8": "5.1.2",
+    "eslint": "10.16.0",
+    "globals": "17.14.0",
+    "prettier": "3.7.4",
+    "tsx": "4.20.6",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.74.0",
+    "vitest": "5.1.2"
+  }
+}

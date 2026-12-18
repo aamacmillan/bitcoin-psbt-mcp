@@ -1,0 +1,13 @@
+title = "bitcoin-psbt-mcp"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Dependencies and build output. PSBT payloads are ignored only when the matched text itself is PSBT base64, which starts with cHNidP8."
+paths = [
+  '''(?:^|/)node_modules/''',
+  '''(?:^|/)dist/''',
+  '''(?:^|/)coverage/''',
+]
+regexes = ['''cHNidP8[A-Za-z0-9+/=]*''']
