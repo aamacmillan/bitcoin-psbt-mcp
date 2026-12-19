@@ -158,6 +158,7 @@ export type Inspection = {
   psbtVersionName: 'BIP174' | 'BIP370';
   txVersion: number;
   lockTime: number;
+  rbfSignaling: boolean;
   txModifiable: number | null;
   unknownGlobalFields: number;
   xpubs: XpubView[];
@@ -758,6 +759,9 @@ export function inspectPsbt(psbt: string, network: NetworkName = 'mainnet'): Ins
       path: output.derivations[0]?.path ?? null,
     }));
   const finalState = finalizableState(inputs, feeSats);
+  const rbfSignaling = inputs.some(
+    (input) => input.sequence !== null && input.sequence < 0xfffffffe,
+  );
   return {
     encoding: loaded.encoding,
     network,
@@ -765,6 +769,7 @@ export function inspectPsbt(psbt: string, network: NetworkName = 'mainnet'): Ins
     psbtVersionName: loaded.psbtVersion === 2 ? 'BIP370' : 'BIP174',
     txVersion: loaded.tx.version,
     lockTime: loaded.tx.lockTime,
+    rbfSignaling,
     txModifiable: loaded.global.txModifiable ?? null,
     unknownGlobalFields: loaded.global.unknown?.length ?? 0,
     xpubs: mapXpubs(loaded.global),
@@ -836,6 +841,18 @@ function summaryText(inspected: Inspection): string {
       'No output was accepted as change. Derivation data comes from the PSBT creator and is only trusted after the derivation key is checked against the output script.',
     );
   }
+  if (inspected.rbfSignaling) {
+    sentences.push(
+      'RBF (BIP125 replace-by-fee) is signaled by at least one input sequence below 0xfffffffe.',
+    );
+  }
+  if (inspected.lockTime > 0) {
+    const locktimeKind =
+      inspected.lockTime < 500_000_000
+        ? `block height ${inspected.lockTime}`
+        : `Unix timestamp ${inspected.lockTime}`;
+    sentences.push(`Transaction locktime is set to ${locktimeKind}.`);
+  }
   sentences.push(inspected.finalizableReason);
   sentences.push('Confirm the outputs, amounts, and fee on the signing device before signing.');
   return sentences.join(' ');
@@ -851,6 +868,7 @@ export function decodePsbt(psbt: string, network: NetworkName = 'mainnet') {
     global: {
       txVersion: inspected.txVersion,
       lockTime: inspected.lockTime,
+      rbfSignaling: inspected.rbfSignaling,
       inputCount: inspected.inputs.length,
       outputCount: inspected.outputs.length,
       txModifiable: inspected.txModifiable,
@@ -906,6 +924,8 @@ export function summarizePsbt(psbt: string, network: NetworkName) {
     network: inspected.network,
     psbtVersion: inspected.psbtVersion,
     psbtVersionName: inspected.psbtVersionName,
+    rbfSignaling: inspected.rbfSignaling,
+    locktime: inspected.lockTime,
     inputCount: inspected.inputs.length,
     outputCount: inspected.outputs.length,
     totalInputSats: inspected.totalInputSats,
@@ -1010,8 +1030,23 @@ export function validatePsbt(psbt: string, options: ValidateOptions) {
   const maxFeePercent = options.maxFeePercent ?? DEFAULT_MAX_FEE_PERCENT;
   const inspected = inspectPsbt(psbt, options.network);
   const findings: Finding[] = [];
+  const seenPrevouts = new Map<string, number>();
 
   for (const input of inspected.inputs) {
+    if (input.txid !== null && input.vout !== null) {
+      const prevoutKey = `${input.txid}:${input.vout}`;
+      const firstIndex = seenPrevouts.get(prevoutKey);
+      if (firstIndex !== undefined) {
+        findings.push({
+          severity: 'error',
+          code: 'duplicate_input',
+          message: `Input ${input.index} spends the same previous outpoint (${prevoutKey}) as input ${firstIndex}.`,
+          inputIndex: input.index,
+        });
+      } else {
+        seenPrevouts.set(prevoutKey, input.index);
+      }
+    }
     if (input.valueSats === null) {
       findings.push({
         severity: 'error',
@@ -1127,7 +1162,29 @@ export function validatePsbt(psbt: string, options: ValidateOptions) {
   for (const input of inspected.inputs) {
     if (input.scriptHex && input.scriptKnown) typeNames.add(input.scriptType);
   }
+  const seenAddresses = new Map<string, number>();
   for (const output of inspected.outputs) {
+    if (output.scriptType === 'OP_RETURN' && output.amountSats !== null && output.amountSats > 0) {
+      findings.push({
+        severity: 'error',
+        code: 'op_return_nonzero_value',
+        message: `Output ${output.index} is an OP_RETURN carrying ${output.amountSats} sats, which would permanently burn those funds.`,
+        outputIndex: output.index,
+      });
+    }
+    if (output.address !== null) {
+      const firstIndex = seenAddresses.get(output.address);
+      if (firstIndex !== undefined) {
+        findings.push({
+          severity: 'warning',
+          code: 'duplicate_output_address',
+          message: `Output ${output.index} pays the same address (${output.address}) as output ${firstIndex}.`,
+          outputIndex: output.index,
+        });
+      } else {
+        seenAddresses.set(output.address, output.index);
+      }
+    }
     if (output.scriptHex && output.scriptKnown && output.scriptType !== 'OP_RETURN')
       typeNames.add(output.scriptType);
     if (output.changeClaimUnverified) {
