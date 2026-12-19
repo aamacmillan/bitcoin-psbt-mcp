@@ -1,5 +1,6 @@
 {
   "name": "bitcoin-psbt-mcp",
+  "mcpName": "io.github.aamacmillan/bitcoin-psbt-mcp",
   "version": "0.1.0",
   "description": "Read-only MCP server that decodes and explains Bitcoin PSBTs before you sign.",
   "keywords": [
@@ -47,6 +48,7 @@
   "homepage": "https://github.com/aamacmillan/bitcoin-psbt-mcp#readme",
   "scripts": {
     "build": "tsc -p tsconfig.json",
+    "prepack": "npm run build",
     "typecheck": "tsc -p tsconfig.test.json --noEmit",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",

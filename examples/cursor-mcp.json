@@ -1,8 +1,8 @@
 {
   "mcpServers": {
-    "bitcoin-psbt-mcp": {
-      "command": "node",
-      "args": ["/absolute/path/to/bitcoin-psbt-mcp/dist/index.js"]
+    "bitcoin-psbt": {
+      "command": "npx",
+      "args": ["-y", "bitcoin-psbt-mcp"]
     }
   }
 }
