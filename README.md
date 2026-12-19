@@ -1,6 +1,88 @@
 # bitcoin-psbt-mcp
 
-bitcoin-psbt-mcp is a read-only MCP server for Bitcoin. It decodes a PSBT before signing, summarises the amounts and fee, and lists sanity checks. It runs offline and does not sign or broadcast.
+**Your AI agent can now read a Bitcoin transaction before you sign it. It cannot sign it.**
+
+bitcoin-psbt-mcp is an offline, read-only MCP server that inspects unsigned or partially signed Bitcoin PSBTs locally before signing, sending your PSBT nowhere (unlike hosted verifiers or broad wallet servers). This server never signs, broadcasts, or touches keys; your signing device remains the source of truth.
+
+![Offline regtest PSBT review showing summary, likely change, signing status, warnings, and the signing-device reminder](examples/demo-regtest.png)
+
+## Sample review (regtest)
+
+Reviewing `examples/psbts/p2wsh-2of3-partial.psbt` on `regtest`:
+
+```text
+Prompt:  Review this PSBT before I sign it: <base64>
+
+Summary: BIP174 PSBT, 1 input (300,000 sats, P2WSH 2-of-3 multisig) -> 2 outputs (290,000 sats)
+         Fee: 10,000 sats (52.91 sat/vB from an estimated 189 vB)
+Outputs: 0: 250,000 sats -> bcrt1qv48afds7fucf7e20wnanju66xqklcmz8yxwuuc (P2WPKH)
+         1:  40,000 sats -> bcrt1q3y6nc7el2tg9vwq4hd7pcxaey3s64cgxh4gm4kut2x48n22w2mhqhva5zw (likely change, m/48'/1'/0'/2'/1/0)
+         Derivation data comes from the PSBT creator and is only trusted after checking that the key produces the output script.
+Signing: 1 of 2 signatures present (not finalizable; count is not cryptographic verification)
+Checks:  info [segwit_witness_utxo_only] Input 0 is segwit v0 with only a witness UTXO; amount cannot be verified offline (CVE-2020-14199).
+         info [mixed_script_types] The PSBT mixes script types: P2WPKH, P2WSH.
+
+Verify every output address, amount, and the fee on the signing device before you sign.
+This review is advisory. The signing device remains the source of truth. This tool does not sign or broadcast.
+```
+
+See `examples/transcript.md` for the full tool JSON output for this fixture.
+
+## Install
+
+Run with `npx` over stdio (Node.js 20 or newer):
+
+```sh
+npx -y bitcoin-psbt-mcp
+```
+
+### Claude Desktop
+
+Add to `claude_desktop_config.json` (on macOS, `~/Library/Application Support/Claude/claude_desktop_config.json`), or copy `examples/claude_desktop_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "bitcoin-psbt": {
+      "command": "npx",
+      "args": ["-y", "bitcoin-psbt-mcp"]
+    }
+  }
+}
+```
+
+### Cursor
+
+Add to `.cursor/mcp.json` in your project, or copy `examples/cursor-mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "bitcoin-psbt": {
+      "command": "npx",
+      "args": ["-y", "bitcoin-psbt-mcp"]
+    }
+  }
+}
+```
+
+Sample prompt:
+
+```text
+Review this PSBT before I sign it: <base64>
+```
+
+The `review-psbt` prompt asks the client to call the tools in order and to finish by telling you to verify the transaction on the signing device.
+
+### Build from source (for auditors)
+
+```sh
+git clone https://github.com/aamacmillan/bitcoin-psbt-mcp.git
+cd bitcoin-psbt-mcp
+npm ci && npm run build
+```
+
+To run a local build instead of `npx`, set `"command": "node"` and `"args": ["/absolute/path/to/bitcoin-psbt-mcp/dist/index.js"]` in your MCP client config.
 
 ## Safety model
 
@@ -19,26 +101,6 @@ Signature counts are not a cryptographic check. A PSBT can list a signature that
 - Change detection checks that a derivation key produces the output script. Derivation data still comes from the PSBT creator. The check is not descriptor-aware.
 - Miniscript is not explained.
 - BIP 370 describes a PSBT whose inputs mix a required height locktime with a required time locktime as a case where the locktime cannot be computed; this parser rejects that PSBT.
-
-## Quickstart
-
-```sh
-git clone https://github.com/aamacmillan/bitcoin-psbt-mcp.git
-cd bitcoin-psbt-mcp
-npm ci && npm run build
-```
-
-Register the server with an MCP client over stdio. The command is `node` and the argument is the absolute path to `dist/index.js`.
-
-Claude Desktop reads `claude_desktop_config.json` (on macOS, `~/Library/Application Support/Claude/claude_desktop_config.json`). Cursor reads `.cursor/mcp.json` in the project. Copy the shape from `examples/claude_desktop_config.json` or `examples/cursor-mcp.json` and replace the path.
-
-Sample prompt:
-
-```text
-Review this PSBT before I sign it: <base64>
-```
-
-The `review-psbt` prompt asks the client to call the tools in order and to finish by telling you to verify the transaction on the signing device.
 
 ## Tools
 
@@ -66,7 +128,7 @@ Likely change is an output whose derivation key produces that output script and 
 | Unknown script type                                                                                                | warning  |                                                                                                     |
 | More than one known script type in the PSBT                                                                        | info     |                                                                                                     |
 | Output reuses an input fingerprint, but the derivation key does not produce the script                             | warning  | Code `change_claim_unverified`.                                                                     |
-| Segwit v0 input has only a witness UTXO                                                                            | info     | The amount cannot be checked offline (CVE-2020-14199).                                              |
+| Segwit v0 input has only a witness UTXO                                                                            | info     | The amount cannot be verified offline (CVE-2020-14199).                                             |
 | An input or output value is above 21,000,000 BTC                                                                   | warning  | 2,100,000,000,000,000 sats.                                                                         |
 
 Output scripts do not contain a network. A mainnet address and a testnet address for the same script differ only in the human-readable prefix or version byte. The network check uses BIP32 coin types and extended key version bytes when the PSBT has them. If those fields are absent, the tool cannot tell which network the keys belong to.
